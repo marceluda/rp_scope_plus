@@ -45,7 +45,7 @@ typedef struct rp_osc_meas_res_s {
 
 /* Parameters indexes - these defines should be in the same order as
  * rp_app_params_t structure defined in main.c */
-#define PARAMS_NUM        82
+#define PARAMS_NUM        83   /* v1.1.2: + calib_status */
 #define MIN_GUI_PARAM     0
 #define MAX_GUI_PARAM     1
 #define TRIG_MODE_PARAM   2
@@ -130,6 +130,7 @@ typedef struct rp_osc_meas_res_s {
 #define PID_22_KI         79
 #define PID_22_KD         80
 #define RAW_MODE          81
+#define CALIB_STATUS_PARAM 82   /* v1.1.2: 0 user zone, 1 factory zone, 2 nominal (src/calib.h) */
 
 /* Defines from which parameters on are AWG parameters (used in set_param() to
  * trigger update only on needed part - either Oscilloscope, AWG or PID */

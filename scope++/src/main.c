@@ -54,8 +54,9 @@ static rp_app_params_t rp_main_params[PARAMS_NUM+1] = {
         "trig_edge", 0, 1, 0,         0,         1 },
     { /* trig_delay     */
         "trig_delay", 0, 1, 1, -10000000, +10000000 },
-    { /* trig_level : Trigger level, expressed in normalized 1V  */
-        "trig_level", 0, 1, 0,     -2,     +2 },
+    { /* trig_level : Trigger level, expressed in normalized 1V; v1.1.2: in raw ADC counts in Raw Mode (raw_mode),
+       * limits -8192 .. 8191 (the volts are limited by the full scale in osc_fpga_cnv_v_to_cnt()) */
+        "trig_level", 0, 1, 0,  -8192,  +8191 },
     { /* single_button:
        *    0 - ignore
        *    1 - trigger */
@@ -86,10 +87,10 @@ static rp_app_params_t rp_main_params[PARAMS_NUM+1] = {
         "auto_flag", 0, 1, 0, 0, 1 },
     { /* min_y, max_y - Controller defined Y range when using auto-set or after
        * gain change y range */
-        "min_y", 0, 0, 0, -1000, +1000 },
+        "min_y", 0, 0, 0, -20000, +20000 },   /* v1.1.2: counts in Raw Mode (were +-1000) */
     { /* min_y, max_y - Controller defined Y range when using auto-set or after
        * gain change y range */
-        "max_y", 0, 0, 0, -1000, +1000 },
+        "max_y", 0, 0, 0, -20000, +20000 },
     { /* forcex_flag:
        * Server sets this flag when X axis time units change
        * Client checks this flag, when set the server's xmin:xmax define the visualization range
@@ -147,10 +148,11 @@ static rp_app_params_t rp_main_params[PARAMS_NUM+1] = {
         "gui_xmin",      0, 0, 1, -10000000, +10000000 },
     { /* gui_xmax - Xmax as specified by GUI - not rounded to sampling engine quanta. */
         "gui_xmax",    131, 0, 1, -10000000, +10000000 },
+    { /* min_y_norm, max_y_norm - Normalized controller defined Y range when using auto-set
+       * (v1.1.2: in counts in Raw Mode, so +-20000: +-8192 counts * 1.2 were clipped to +-1000) */
+        "min_y_norm", 0, 0, 0, -20000, +20000 },
     { /* min_y_norm, max_y_norm - Normalized controller defined Y range when using auto-set */
-        "min_y_norm", 0, 0, 0, -1000, +1000 },
-    { /* min_y_norm, max_y_norm - Normalized controller defined Y range when using auto-set */
-        "max_y_norm", 0, 0, 0, -1000, +1000 },
+        "max_y_norm", 0, 0, 0, -20000, +20000 },
     { /* gen_DC_norm_1 - DC offset for channel 1 expressed in normalized 1V */
         "gen_DC_norm_1", 0, 1, 0, -100, 100 },
     { /* gen_DC_norm_2 - DC offset for channel 2 expressed in normalized 1V */
@@ -294,6 +296,8 @@ static rp_app_params_t rp_main_params[PARAMS_NUM+1] = {
         "pid_22_kd",  0, 1, 0, -8192, 8191 },
     { /* raw_mode */
         "raw_mode",  0, 0, 0, 0, 1 },
+    { /* v1.1.2: calibration in use (src/calib.h, read only): 0 user zone of the EEPROM, 1 factory zone, 2 nominal */
+        "calib_status", 2, 0, 1, 0, 2 },
     { /* Must be last! */
         NULL, 0.0, -1, -1, 0.0, 0.0 }
 };
@@ -321,11 +325,9 @@ int rp_app_init(void)
 {
     fprintf(stderr, "Loading scope (with gen+pid extensions) version %s-%s.\n", VERSION_STR, REVISION_STR);
 
-    rp_default_calib_params(&rp_main_calib_params);
-    if(rp_read_calib_params(&rp_main_calib_params) < 0) {
-        fprintf(stderr, "rp_read_calib_params() failed, using default"
-                " parameters\n");
-    }
+    /* v1.1.2: decodes the old and the universal (5 / 6, Gen2 boards) formats of the EEPROM; without a valid
+     * calibration it fills nominal values and says so on stderr (one line "Calibration: ..." in any case) */
+    rp_read_calib_params(&rp_main_calib_params);
     if(rp_osc_worker_init(&rp_main_params[0], PARAMS_NUM,
                           &rp_main_calib_params) < 0) {
         return -1;
@@ -589,6 +591,9 @@ void transform_to_iface_units(rp_app_params_t *p)
     /* Re-calculate output parameters */
     p[GUI_RST_Y_RANGE].value = 2.0 * maxv;
 
+    /* v1.1.2: Raw Mode: the auto-set gives the Y range in ADC counts, not scaled (port of lock_in+pid 2.2.14) */
+    if(p[RAW_MODE].value > 0)
+        scale = 1;
     p[MIN_Y_PARAM].value = p[MIN_Y_NORM].value * scale;
     p[MAX_Y_PARAM].value = p[MAX_Y_NORM].value * scale;
 
@@ -656,7 +661,9 @@ int rp_set_params(rp_app_params_t *p, int len)
         if(p_idx == MAX_GUI_PARAM) got_xmax = 1;
 
         if(rp_main_params[p_idx].value != p[i].value) {
-            if(p_idx < PARAMS_AWG_PARAMS)
+            /* v1.1.2: raw_mode (after the PID block) changes the units of the traces, of Measure and of trig_level:
+             * the worker needs it at once (before, only with the next scope parameter) */
+            if(p_idx < PARAMS_AWG_PARAMS || p_idx == RAW_MODE)
                 params_change = 1;
             if ( (p_idx >= PARAMS_AWG_PARAMS) && (p_idx < PARAMS_PID_PARAMS) )
                 awg_params_change = 1;
@@ -920,6 +927,9 @@ int rp_get_params(rp_app_params_t **p)
     }
     pthread_mutex_unlock(&rp_main_params_mutex);
     p_copy[PARAMS_NUM].name = NULL;
+
+    /* v1.1.2: calibration in use (read only; the page warns when it is not the user zone) */
+    p_copy[CALIB_STATUS_PARAM].value = (float)rp_main_calib_params.source;
 
     /* Return the original public Xmin & Xmax to client (not the internally modified ones). */
     p_copy[MIN_GUI_PARAM].value = p_copy[GUI_XMIN].value;

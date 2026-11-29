@@ -1,5 +1,31 @@
 # Devbuild  changes
 
+## v1.1.2
+  - FIXED calibration of the board (port of lock_in+pid 2.2.17, same `src/calib.c` / `src/calib.h`): the EEPROM is
+    decoded by its format, as the official library (read only, never written)
+    - formats 5 / 6 ("universal": OS 2.x and every STEMlab 125-14 Gen2) and 1 / no header (2013 layout). Before, the
+      App always read the 2013 layout: on a Gen2 board IN1 / IN2 showed nonsense volts and the generator a wrong
+      amplitude / offset
+    - user zone; if not valid the factory zone; else nominal values (1 V / 20 V, offsets 0). Warning next to the page
+      title when it is not the user zone (read-only param `calib_status`: 0 user, 1 factory, 2 nominal) and one line
+      `Calibration: ...` in the log of the App
+    - ADC offset subtracted as the official library (it was added) and the LV offset in LV (the HV one was used in both
+      ranges); channel B of long acquisitions took the offset of IN1
+    - Gen2 boards (hw_rev `..._v2.0`): DAC full scale 2 V, so the generator gives the amplitude / offset typed
+    - Gen1 format 1 (RP2): full scales and DAC unchanged; LV offsets +210 / -20 counts
+  - Raw Mode = plain integers everywhere
+    - Measure without the calibration correction (it added it); units `int` / `intpp`
+    - trigger level in ADC counts (field, slider, drag; `counts`); it was taken as volts by the controller and
+      limited to +-1 count by the page. Converted when Raw Mode is switched
+    - Y axis of Reset Zoom / first plot +-8192 counts, Y range label in counts, title `Voltage [ int ]`; the AUTO Y
+      range in counts is no longer clipped to +-1000; Raw Mode reaches the controller at once
+  - AUTO: trigger level and Y range with the real full scale (they assumed 1 V) and the exact raw threshold
+  - Level field in volts rounded to the step of one count (display only)
+  - `format_oom()`: no exponential notation (bug 11 of the lock-in Apps; not used by this page at present)
+  - `osc_fpga_cnv_cnt_to_v()` keeps the 14 ADC bits (a sign-extended sample is read right)
+  - Tests (new `scope++/test/`): `calib_test.c` 38/38, `trig_level_test.c`, `raw_trigger_sim.js` 51/51
+  - No FPGA of its own (factory v0.94, unchanged)
+
 ## v1.1.1
   - ADDED support for ecosystem 2.0 of RedPitaya
     - fpga.sh loads the factory v0.94 bitstream with /opt/redpitaya/sbin/overlay.sh (no FPGA of its own; fpga.conf kept for 0.9x)
