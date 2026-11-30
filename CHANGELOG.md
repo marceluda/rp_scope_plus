@@ -1,5 +1,16 @@
 # Devbuild  changes
 
+## v1.1.3
+  - FIXED upload of an arbitrary waveform (signal type *From file*, button *Upload* of OUT1 / OUT2) on Red Pitaya OS
+    2.07: the OS removed the global `/upload_gen_ch1` / `/upload_gen_ch2` of its nginx.conf and the upload failed. The
+    App now declares its own `POST /scope++/upload_gen_ch1|2` in `nginx.conf`: same result as the global ones of OS
+    2.04 (body to `/tmp/gen_chN.csv` without its first 4 lines and its last line, done in Lua, no shell). The page uses
+    the global location if the App one answers 404 / 405 (nginx not restarted after installing the App on 2.04).
+    After installing, restart nginx (`systemctl restart redpitaya_nginx`; the global installer does it).
+  - Version in the page title (it still said 1.1.2)
+  - Tested on RP2 (OS 2.07): 404 of the global location, App location OK, output file byte-equal to the one of the
+    OS 2.04 location, 16384 samples (139 kB); upload from the page and *From file* on OUT1 seen on the other board.
+
 ## v1.1.2
   - FIXED calibration of the board (port of lock_in+pid 2.2.17, same `src/calib.c` / `src/calib.h`): the EEPROM is
     decoded by its format, as the official library (read only, never written)
