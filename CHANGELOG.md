@@ -1,5 +1,11 @@
 # Devbuild  changes
 
+## v1.1.4
+  - FIXED icon of the App in the App menu of Red Pitaya OS 2.07: the menu loads `<App>/info/icon/128.png` (2.04 read
+    `info/icon.png`), so the App was shown without its icon. ADDED `scope++/info/icon/128.png`, `256.png` and `512.png`,
+    rendered from `resources/logo.svg` with Inkscape (`--export-area-page`); `info/icon.png` kept for OS 2.04 and older.
+    Only the icon and the version changed. Checked in the App menu of RP2 (OS 2.07).
+
 ## v1.1.3
   - FIXED upload of an arbitrary waveform (signal type *From file*, button *Upload* of OUT1 / OUT2) on Red Pitaya OS
     2.07: the OS removed the global `/upload_gen_ch1` / `/upload_gen_ch2` of its nginx.conf and the upload failed. The
